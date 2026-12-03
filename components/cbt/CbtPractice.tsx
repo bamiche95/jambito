@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { usePricing } from "@/lib/pricing";
 import { TRIAL_LIMIT } from "@/lib/plans";
 import PushOptInCard from "@/components/PushOptInCard";
+import QuestionImage from "@/components/cbt/QuestionImage";
 
 export type { PracticeQuestion };
 
@@ -394,6 +395,22 @@ export default function CbtPractice({
                   />
                 </button>
               </div>
+
+              {/*
+                Only the newest provider sets (JAMB 2025/2026) carry diagrams —
+                roughly 2-10 of every 40 questions — so this stays conditional.
+                It sits above the options because that is where the question
+                refers to it from, and it is inert on the answer key: a locked
+                teaser still ships the image, which is fine, since the picture
+                is part of the question rather than part of the answer.
+              */}
+              {q.image && (
+                <QuestionImage
+                  src={q.image}
+                  alt={`Figure for question ${index + 1}`}
+                  className="mb-4"
+                />
+              )}
 
               <div className="space-y-2">
                 {Object.entries(q.options).map(([key, value]) => {

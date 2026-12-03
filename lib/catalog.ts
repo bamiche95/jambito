@@ -8,7 +8,15 @@
 
 export const EXAMS = ["JAMB", "WAEC", "POSTUTME"] as const;
 
+/**
+ * Every year the provider has published, newest first. JAMB drives this list
+ * (28 years, 2026 back to 1999); the other exam bodies lag behind it — WAEC's
+ * list stops at 2025, and NECO/GCE only carry 2025 and 1999 — so a year here is
+ * not automatically valid for every exam. NEWEST_YEAR below is the per-exam cap
+ * used when links are generated.
+ */
 export const YEARS = [
+  "2026",
   "2025",
   "2024",
   "2023",
@@ -116,6 +124,20 @@ export interface Combo {
 }
 
 /**
+ * The newest year each exam body actually serves, read from
+ * `POST /api/questions?get=exam_year_id`: JAMB publishes 2026, WAEC's list ends
+ * at 2025. Slicing one shared range would emit featured/sitemap URLs such as
+ * /waec/physics/2026, which the provider rejects with "Exam Year ID '2026' not
+ * found for Exam 'WAEC'" and our route turns into a 404.
+ */
+const NEWEST_YEAR: Record<string, string> = {
+  JAMB: "2026",
+  WAEC: "2025",
+};
+
+const FEATURED_YEAR_SLOTS = 6;
+
+/**
  * A curated, deterministic set of exam/subject/year combinations used to
  * generate the sitemap and featured practice links. Kept small to avoid
  * hitting the provider API at build time.
@@ -123,8 +145,14 @@ export interface Combo {
 export function getFeaturedCombos(): Combo[] {
   const combos: Combo[] = [];
   const exams = ["JAMB", "WAEC"];
-  const recentYears = YEARS.slice(0, 6); // 2025..2020
   for (const exam of exams) {
+    // indexOf() is -1 for an exam with no entry, and Math.max() pins that to
+    // the newest slot rather than silently returning an empty range.
+    const newestIndex = Math.max(0, YEARS.indexOf(NEWEST_YEAR[exam] ?? YEARS[0]));
+    const recentYears = YEARS.slice(
+      newestIndex,
+      newestIndex + FEATURED_YEAR_SLOTS
+    );
     for (const year of recentYears) {
       for (const subject of POPULAR_SUBJECTS.slice(0, 6)) {
         combos.push({ exam, subject, year });

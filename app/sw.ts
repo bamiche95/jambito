@@ -7,7 +7,13 @@ import type {
   RuntimeCaching,
   SerwistGlobalConfig,
 } from "serwist";
-import { Serwist, NetworkFirst, NetworkOnly, ExpirationPlugin } from "serwist";
+import {
+  Serwist,
+  NetworkFirst,
+  NetworkOnly,
+  CacheFirst,
+  ExpirationPlugin,
+} from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -105,6 +111,32 @@ const questionApiCache: RuntimeCaching[] = [
   },
 ];
 
+// Question diagrams. The provider serves them from its own origin as signed
+// token URLs, so they would otherwise be caught by the generic cross-origin
+// rule (NetworkFirst, 1h): long enough to save a repeat view, far too short for
+// a diagram the same candidate meets again a week later. They are effectively
+// immutable — one token names one fixed JPEG — so CacheFirst is the right trade,
+// and `purgeOnQuotaError` keeps a few hundred of them from starving the precache
+// on a full device.
+const questionImageCache: RuntimeCaching[] = [
+  {
+    matcher: ({ url }) =>
+      url.hostname === "api.myquest.com.ng" &&
+      url.pathname === "/api/image.php",
+    method: "GET",
+    handler: new CacheFirst({
+      cacheName: "question-images",
+      plugins: [
+        new ExpirationPlugin({
+          maxEntries: 200,
+          maxAgeSeconds: 60 * 60 * 24 * 30,
+          purgeOnQuotaError: true,
+        }),
+      ],
+    }),
+  },
+];
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
@@ -114,6 +146,7 @@ const serwist = new Serwist({
     ...thirdPartyBeaconNetworkOnly,
     ...privateApiNetworkOnly,
     ...questionApiCache,
+    ...questionImageCache,
     ...defaultCache,
   ],
 });
