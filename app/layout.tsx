@@ -9,7 +9,7 @@ import { AuthProvider } from "@/lib/auth";
 import { PricingProvider } from "@/lib/pricing";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
-
+import { Analytics } from "@vercel/analytics/next"
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -78,6 +78,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             pixel is switched off. */}
         <MetaPixel />
         <MetaPixelPageViews />
+        <Analytics />
         <RegisterSW />
         <AuthProvider>
           <PushSync />
