@@ -50,7 +50,14 @@ async function adminRequest<T>(
       cache: "no-store",
       headers: {
         Authorization: `Bearer ${token}`,
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        // Only a JSON body gets a Content-Type. A `FormData` body must be left
+        // alone: the browser has to set `multipart/form-data` with its own
+        // boundary, and hand-setting the header produces a body no parser can
+        // read. `typeof body === "string"` is the check that distinguishes the
+        // two, because adminPost is the only caller that stringifies.
+        ...(typeof init.body === "string"
+          ? { "Content-Type": "application/json" }
+          : {}),
         ...(init.headers ?? {}),
       },
     });
@@ -100,6 +107,25 @@ export function adminPost<T>(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+/**
+ * Uploads one file to an admin endpoint as `multipart/form-data`.
+ *
+ * Separate from adminPost because the encoding is different, not because the
+ * result handling is: `adminRequest` is reused as-is, and a non-string body is
+ * what tells it not to set `Content-Type`. The field name defaults to `file`,
+ * the value app/api/admin/blog/media/route.js reads.
+ */
+export function adminUpload<T>(
+  path: string,
+  token: string | null,
+  file: File,
+  field = "file"
+) {
+  const body = new FormData();
+  body.append(field, file, file.name);
+  return adminRequest<T>(path, token, { method: "POST", body });
 }
 
 /** Query-string builder that drops empty values. */

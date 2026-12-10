@@ -27,6 +27,7 @@ const ACTION_LABELS: Record<string, string> = {
   updatePost: "Blog post saved",
   setPostStatus: "Blog visibility changed",
   deletePost: "Blog post deleted",
+  uploadBlogMedia: "Blog image uploaded",
 };
 
 /**

@@ -65,6 +65,68 @@ export const BLOG_LIMITS = {
 } as const;
 
 /**
+ * The image types the blog accepts, and the ceiling on one upload.
+ *
+ * `maxBytes` is 4 MB because Vercel refuses a request body over 4.5 MB before any
+ * of our code runs: a serverless function never sees the file, and the admin
+ * would get an opaque 413 from the platform instead of a message from us. Four
+ * leaves room for multipart overhead. It is also the reason there is no client
+ * side resizing — a 4 MB cap is a resize instruction the admin can follow.
+ *
+ * `accept` is what the file picker filters on; the real check is the magic-byte
+ * sniff in lib/mediaStore.js, because a `Content-Type` from the browser is a
+ * claim, not evidence. SVG is deliberately absent from both lists: it is XML that
+ * can carry `<script>`, and serving one from our own origin would be stored XSS
+ * against every admin session.
+ */
+export const BLOG_MEDIA = {
+  maxBytes: 4 * 1024 * 1024,
+  /** Value for `<input type="file" accept>`. */
+  accept: "image/png,image/jpeg,image/webp,image/gif,image/avif",
+  /** Human sentence for the editor and for upload errors. */
+  label: "PNG, JPEG, WebP, GIF or AVIF, up to 4 MB",
+  types: ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"],
+} as const;
+
+/**
+ * Where an uploaded image lives.
+ *
+ * The id is the SHA-256 of the bytes, so the same file uploaded twice is one
+ * document, one URL, and one cache entry — and because the bytes behind a URL
+ * can never change, that URL is served `immutable`.
+ */
+export const MEDIA_PATH_PREFIX = "/media/";
+
+/** Public path for an uploaded image, e.g. `/media/3f9a…`. */
+export function mediaPath(id: string): string {
+  return `${MEDIA_PATH_PREFIX}${id}`;
+}
+
+/**
+ * True for a cover or body image that points at our own upload endpoint.
+ *
+ * Root-relative on purpose: the same post is served from localhost, a preview
+ * deployment and the real domain, and only a relative path is right on all
+ * three. `og:image` is made absolute at render time — see app/blog/[slug]/page.tsx.
+ */
+export function isMediaPath(value: unknown): boolean {
+  return typeof value === "string" && /^\/media\/[a-f0-9]{64}$/.test(value);
+}
+
+/**
+ * "820 KB" / "1.4 MB".
+ *
+ * Shared by the upload endpoint (its error and success messages) and the
+ * editor's client-side size check, so the same file is described the same way
+ * whether the refusal came from the browser or the server.
+ */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
  * A slug is lowercase alphanumerics separated by single hyphens.
  *
  * Stricter than "whatever the browser sent" on purpose: the slug is a URL path
@@ -214,4 +276,21 @@ export interface BlogPostInput {
   tags?: string[] | string;
   author?: string;
   status?: BlogStatus;
+}
+
+/**
+ * Response of `POST /api/admin/blog/media`: one stored image.
+ *
+ * `url` is the root-relative `/media/<sha256>` path, ready to drop into the cover
+ * field or an `<img src>`. `created` is false when the bytes were already stored,
+ * which is not an error — the admin uploaded the same picture twice and gets the
+ * same URL back.
+ */
+export interface BlogMediaPayload {
+  id: string;
+  url: string;
+  contentType: string;
+  bytes: number;
+  created: boolean;
+  message?: string;
 }

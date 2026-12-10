@@ -137,6 +137,33 @@ const questionImageCache: RuntimeCaching[] = [
   },
 ];
 
+// Pages whose freshness is owned by the server, never by the worker.
+//
+// `/admin` is the staff dashboard: it must be the bundle that is deployed at the
+// moment it is opened. A precached dashboard document (see the `globIgnores` in
+// serwist.config.mjs, which used to include `/admin`) pins the page to whatever
+// build installed the worker — including the JS chunks that build referenced —
+// so the dashboard can look current while behaving like an older version of
+// itself. Staff screens are the one place where "stale but working" is worse
+// than "slow but true".
+//
+// `/blog` and `/blog/<slug>` are ISR pages. Their freshness signal is
+// `revalidatePath` from the admin API; a client holding a cached copy never sees
+// it, so a published post would stay absent from the index for that visitor
+// until a new deploy shipped a new worker. The default document strategy is
+// NetworkFirst, which still serves a cached copy whenever the network is slow or
+// offline — that is the wrong trade for a page whose whole job is to be current.
+const serverOwnedPagesNetworkOnly: RuntimeCaching[] = [
+  {
+    matcher: ({ request, url, sameOrigin }) =>
+      sameOrigin &&
+      request.mode === "navigate" &&
+      /^\/(?:admin|blog)(?:\/|$)/.test(url.pathname),
+    method: "GET",
+    handler: new NetworkOnly(),
+  },
+];
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
@@ -145,6 +172,7 @@ const serwist = new Serwist({
   runtimeCaching: [
     ...thirdPartyBeaconNetworkOnly,
     ...privateApiNetworkOnly,
+    ...serverOwnedPagesNetworkOnly,
     ...questionApiCache,
     ...questionImageCache,
     ...defaultCache,

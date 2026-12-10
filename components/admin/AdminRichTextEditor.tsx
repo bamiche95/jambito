@@ -15,13 +15,22 @@ import {
   Link2,
   List,
   ListOrdered,
+  Loader2,
   Minus,
   Quote,
   Redo2,
   Strikethrough,
   Underline,
   Undo2,
+  Upload,
 } from "lucide-react";
+import { adminUpload } from "@/lib/adminClient";
+import {
+  BLOG_MEDIA,
+  formatBytes,
+  isMediaPath,
+  type BlogMediaPayload,
+} from "@/lib/blog";
 import { cn } from "@/lib/utils";
 
 /**
@@ -43,9 +52,11 @@ import { cn } from "@/lib/utils";
  */
 export default function AdminRichTextEditor({
   value,
+  token,
   onChange,
 }: {
   value: string;
+  token: string | null;
   onChange: (html: string) => void;
 }) {
   const editor = useEditor({
@@ -65,8 +76,9 @@ export default function AdminRichTextEditor({
           HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" },
         },
       }),
-      // Base64 images are refused by the sanitizer and by the cover check, so
-      // the toolbar only accepts a hosted URL.
+      // Base64 images are refused by the sanitizer, so the panel accepts a
+      // hosted URL or an upload of our own — never an inline data: URI, which
+      // would bloat the post document and could carry a script-bearing SVG.
       Image.configure({ allowBase64: false }),
     ],
     content: value,
@@ -84,6 +96,7 @@ export default function AdminRichTextEditor({
   const [imageUrl, setImageUrl] = useState("");
   const [imageAlt, setImageAlt] = useState("");
   const [panelError, setPanelError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   if (!editor) {
     return (
@@ -136,11 +149,58 @@ export default function AdminRichTextEditor({
     setPanelError(null);
   }
 
+  /**
+   * Uploads a file and inserts it straight into the body.
+   *
+   * Inserted immediately rather than parked in the URL field, because the panel
+   * closes on insert: an admin who picked a file has already made the decision
+   * the URL field exists to express.
+   */
+  async function uploadImage(file: File) {
+    if (!editor || !token || uploading) return;
+    if (file.size > BLOG_MEDIA.maxBytes) {
+      setPanelError(
+        `That image is ${formatBytes(file.size)}. The limit is ${formatBytes(
+          BLOG_MEDIA.maxBytes
+        )}.`
+      );
+      return;
+    }
+    setUploading(true);
+    setPanelError(null);
+    const res = await adminUpload<BlogMediaPayload>(
+      "/api/admin/blog/media",
+      token,
+      file
+    );
+    setUploading(false);
+    if (!res.ok || !res.data) {
+      setPanelError(res.message);
+      return;
+    }
+    // The alt text the admin typed is kept for the image that just landed; the
+    // URL field is cleared because it no longer describes what is on screen.
+    editor
+      .chain()
+      .focus()
+      .setImage({ src: res.data.url, alt: imageAlt.trim() })
+      .run();
+    setImageUrl("");
+    setPanelError(null);
+  }
+
   function insertImage() {
     if (!editor) return;
-    const src = normalizeHref(imageUrl);
-    if (!src || !/^https?:\/\//i.test(src)) {
-      setPanelError("An image needs a full https:// URL — uploads are not hosted here.");
+    const typed = imageUrl.trim();
+    // Our own uploads are stored as a root-relative `/media/<sha256>`, which
+    // `normalizeHref` would otherwise turn into a nonsense https:// URL. It is
+    // matched strictly — the same shape lib/blogStore.js accepts for a cover —
+    // so the relative case cannot be used to smuggle in anything else.
+    const src = isMediaPath(typed) ? typed : normalizeHref(typed);
+    if (!src || !/^(https?:\/\/|\/media\/)/i.test(src)) {
+      setPanelError(
+        "An image needs a full https:// URL, or upload one from this panel."
+      );
       return;
     }
     editor.chain().focus().setImage({ src, alt: imageAlt.trim() }).run();
@@ -326,6 +386,35 @@ export default function AdminRichTextEditor({
 
       {panel === "image" && (
         <div className="border-b border-slate-200 bg-slate-50 px-3 py-2">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="rte-image-file"
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100",
+                (uploading || !token) && "pointer-events-none opacity-60"
+              )}
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {uploading ? "Uploading…" : "Upload image"}
+            </label>
+            <input
+              id="rte-image-file"
+              type="file"
+              accept={BLOG_MEDIA.accept}
+              disabled={uploading || !token}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void uploadImage(file);
+              }}
+              className="sr-only"
+            />
+            <span className="text-xs text-slate-400">{BLOG_MEDIA.label}</span>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="url"

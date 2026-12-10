@@ -235,6 +235,16 @@ const INDEXES = [
     keys: { updatedAt: -1 },
     options: { name: "updatedAt_desc" },
   },
+  // Uploaded blog images (lib/mediaStore.js#ensureMediaIndexes). The `_id` is
+  // the SHA-256 of the bytes and is the only key the read path uses; this index
+  // is for the "what is in storage, newest first" listing an operator will want
+  // when the collection grows. Named identically in both places so the lazy path
+  // and this script cannot try to create the same keys twice.
+  {
+    collection: "blogMedia",
+    keys: { uploadedAt: -1 },
+    options: { name: "uploadedAt_desc" },
+  },
 ];
 
 async function main() {
@@ -285,6 +295,7 @@ async function main() {
       "pushLog",
       "questions",
       "posts",
+      "blogMedia",
     ]) {
       const names = (await db.collection(collection).indexes())
         .map((i) => i.name)
