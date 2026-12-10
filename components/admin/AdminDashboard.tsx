@@ -14,6 +14,7 @@ import {
   BellRing,
   ChevronLeft,
   ChevronRight,
+  Newspaper,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
@@ -45,10 +46,18 @@ import AdminPricingPanel from "./AdminPricingPanel";
 import AdminAuditPanel from "./AdminAuditPanel";
 import AdminEmailsPanel from "./AdminEmailsPanel";
 import AdminPushPanel from "./AdminPushPanel";
+import AdminBlogPanel from "./AdminBlogPanel";
 
 const PAGE_LIMIT = 25;
 
-type Tab = "users" | "payments" | "pricing" | "emails" | "push" | "audit";
+type Tab =
+  | "users"
+  | "payments"
+  | "pricing"
+  | "emails"
+  | "push"
+  | "blog"
+  | "audit";
 type Notice = { kind: "ok" | "error" | "info"; text: string };
 
 /**
@@ -203,6 +212,7 @@ export default function AdminDashboard() {
             { id: "pricing", label: "Pricing", icon: Tags },
             { id: "emails", label: "Emails", icon: Mail },
             { id: "push", label: "Push", icon: BellRing },
+            { id: "blog", label: "Blog", icon: Newspaper },
             { id: "audit", label: "Audit log", icon: ScrollText },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -331,6 +341,8 @@ export default function AdminDashboard() {
       )}
 
       {tab === "push" && <AdminPushPanel token={token} onNotice={announce} />}
+
+      {tab === "blog" && <AdminBlogPanel token={token} onNotice={announce} />}
     </main>
   );
 }

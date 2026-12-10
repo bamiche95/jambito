@@ -146,3 +146,99 @@ body {
   padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
 }
 
+/*
+ * Long-form article typography — app/blog/[slug]/page.tsx.
+ *
+ * The post body is sanitized HTML from the TipTap editor (lib/richText.js), so it
+ * only ever contains the handful of tags styled below. The project has no
+ * @tailwindcss/typography plugin, and adding one for a single page would restyle
+ * nothing else but would still ship its whole rule set — these are the ~15 rules
+ * the editor's toolbar can actually produce.
+ *
+ * Scoped to `.blog-body` so it can never leak into app screens or the admin UI.
+ */
+.blog-body {
+  @apply text-[15px] leading-7 text-slate-700 sm:text-base;
+}
+
+/* Rhythm between blocks, without a margin on the first one. */
+.blog-body > * + * {
+  @apply mt-4;
+}
+
+.blog-body h2 {
+  @apply mt-9 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl;
+}
+
+.blog-body h3 {
+  @apply mt-7 text-lg font-bold tracking-tight text-slate-900;
+}
+
+.blog-body h4 {
+  @apply mt-6 text-base font-bold text-slate-900;
+}
+
+.blog-body p {
+  @apply text-inherit;
+}
+
+.blog-body strong {
+  @apply font-bold text-slate-900;
+}
+
+.blog-body a {
+  @apply font-semibold text-brand-blue underline decoration-brand-blue/30 underline-offset-2 transition hover:decoration-brand-blue;
+}
+
+.blog-body ul {
+  @apply list-disc pl-6;
+}
+
+.blog-body ol {
+  @apply list-decimal pl-6;
+}
+
+.blog-body li + li {
+  @apply mt-1.5;
+}
+
+.blog-body blockquote {
+  @apply border-l-4 border-brand-orange/40 pl-4 italic text-slate-600;
+}
+
+.blog-body code {
+  @apply rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.9em] text-slate-800;
+}
+
+.blog-body pre {
+  @apply overflow-x-auto rounded-xl bg-navy p-4 text-sm leading-6 text-slate-100;
+}
+
+.blog-body pre code {
+  @apply bg-transparent p-0 text-inherit;
+}
+
+.blog-body img {
+  @apply h-auto max-w-full rounded-xl border border-slate-200;
+}
+
+.blog-body hr {
+  @apply my-8 border-slate-200;
+}
+
+.blog-body table {
+  @apply w-full border-collapse text-sm;
+}
+
+.blog-body th,
+.blog-body td {
+  @apply border border-slate-200 px-3 py-2 text-left align-top;
+}
+
+.blog-body th {
+  @apply bg-cream-deep font-bold text-slate-900;
+}
+
+.blog-body figcaption {
+  @apply mt-2 text-center text-xs text-slate-500;
+}

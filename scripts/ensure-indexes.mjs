@@ -205,6 +205,36 @@ const INDEXES = [
     keys: { cacheKey: 1 },
     options: { name: "cacheKey_unique", unique: true },
   },
+  // The blog (lib/blogStore.js#ensureBlogIndexes). `slug_unique` is the guard on
+  // the URL space: two posts can never share a path, even if two admins save the
+  // same title in the same second. The rest are the reads — the public list in
+  // date order, the slug-history redirect lookup, the related-posts tag match and
+  // the admin list in last-edit order.
+  {
+    collection: "posts",
+    keys: { slug: 1 },
+    options: { name: "slug_unique", unique: true },
+  },
+  {
+    collection: "posts",
+    keys: { status: 1, publishedAt: -1 },
+    options: { name: "status_publishedAt" },
+  },
+  {
+    collection: "posts",
+    keys: { slugHistory: 1 },
+    options: { name: "slugHistory" },
+  },
+  {
+    collection: "posts",
+    keys: { tags: 1 },
+    options: { name: "tags" },
+  },
+  {
+    collection: "posts",
+    keys: { updatedAt: -1 },
+    options: { name: "updatedAt_desc" },
+  },
 ];
 
 async function main() {
@@ -254,6 +284,7 @@ async function main() {
       "pushSubscriptions",
       "pushLog",
       "questions",
+      "posts",
     ]) {
       const names = (await db.collection(collection).indexes())
         .map((i) => i.name)

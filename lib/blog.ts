@@ -184,6 +184,11 @@ export interface AdminBlogPayload {
   total: number;
   status: BlogStatus | "all";
   search: string;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+  /** The author a new post is credited to until the admin types another. */
+  defaultAuthor?: string;
 }
 
 /**

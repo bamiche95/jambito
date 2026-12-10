@@ -23,6 +23,10 @@ const ACTION_LABELS: Record<string, string> = {
   "payment.recordManual": "Manual payment recorded",
   "payment.reconcile": "Payment reconciled",
   setPricing: "Subscription price changed",
+  createPost: "Blog post created",
+  updatePost: "Blog post saved",
+  setPostStatus: "Blog visibility changed",
+  deletePost: "Blog post deleted",
 };
 
 /**
@@ -220,6 +224,29 @@ function describe(entry: AuditEntry): string {
         num("toNaira") ?? 0
       )}${note ? ` · ${note}` : ""}.`;
     }
+    // The blog entries carry the post's title, slug and the visibility it moved
+    // to, so one line answers "what happened to which page".
+    case "createPost":
+    case "updatePost":
+    case "deletePost": {
+      const title = str("title") ?? "Untitled";
+      const slug = str("slug");
+      const where = slug ? ` at /blog/${slug}` : "";
+      if (entry.action === "deletePost") return `Deleted “${title}”${where}.`;
+      if (entry.action === "createPost") {
+        return `Created “${title}”${where} (${str("status") ?? "draft"}).`;
+      }
+      const previous = str("previousSlug");
+      const moved =
+        previous && slug && previous !== slug
+          ? ` The old URL /blog/${previous} now redirects here.`
+          : "";
+      return `Saved “${title}”${where}.${moved}`;
+    }
+    case "setPostStatus":
+      return `“${str("title") ?? str("slug") ?? "Post"}”: ${
+        str("from") ?? "?"
+      } → ${str("to") ?? "?"}.`;
     default:
       return entry.action;
   }
