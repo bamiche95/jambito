@@ -240,7 +240,7 @@ export default function AdminBlogEditor({
               onChange={(event) => setTitle(event.target.value)}
               maxLength={BLOG_LIMITS.title}
               placeholder="What the post is called"
-              className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-lg font-semibold text-slate-900 focus:border-blue-400 focus:outline-none"
+              className="mt-1.5 w-full cursor-text rounded-lg border border-slate-200 px-3 py-2 text-lg font-semibold text-slate-900 caret-blue-600 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             />
             <p className="mt-1 text-right text-[11px] text-slate-400">
               {title.length}/{BLOG_LIMITS.title}
@@ -301,7 +301,7 @@ export default function AdminBlogEditor({
               rows={3}
               maxLength={BLOG_LIMITS.excerpt}
               placeholder="One or two sentences for the card and search results"
-              className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-blue-400 focus:outline-none"
+              className="mt-1.5 w-full cursor-text rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 caret-blue-600 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             />
             <p className="mt-1 flex items-center justify-between gap-3 text-[11px] text-slate-400">
               <span>Left empty, the first paragraph of the body is used.</span>
