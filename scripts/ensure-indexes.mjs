@@ -189,6 +189,22 @@ const INDEXES = [
     keys: { sentAt: -1 },
     options: { name: "sentAt_desc" },
   },
+  // The question cache (lib/questions.js, scripts/seed-questions.mjs).
+  //
+  // Unique, because every read and every seeded write is an upsert filtered on
+  // `cacheKey`: without it two concurrent writers can insert the same key twice
+  // and the request path then serves whichever document it happens to find
+  // first. It is also what turns ~30k-collection lookups from a COLLSCAN into
+  // an index seek — every question the app shows goes through it.
+  //
+  // Deliberately NO TTL: this is our copy of paid content, not a disposable
+  // cache entry, and expiring it would silently start calling the provider
+  // again (and re-billing for questions we already own).
+  {
+    collection: "questions",
+    keys: { cacheKey: 1 },
+    options: { name: "cacheKey_unique", unique: true },
+  },
 ];
 
 async function main() {
@@ -237,6 +253,7 @@ async function main() {
       "emailBroadcasts",
       "pushSubscriptions",
       "pushLog",
+      "questions",
     ]) {
       const names = (await db.collection(collection).indexes())
         .map((i) => i.name)

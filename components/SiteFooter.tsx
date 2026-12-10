@@ -36,9 +36,16 @@ import { examNameToSlug, examLabel } from "@/lib/catalog";
  * The Exam Boards column lists the boards the question provider actually
  * serves, so every link resolves. `lib/catalog.ts`'s `EXAMS` is deliberately
  * not used here: it is the static fallback for the SEO routes (JAMB, WAEC,
- * POST-UTME only), while `/api/questions?get=exam` currently returns five
- * boards — the same five the practice picker already links to. Keep this list
- * in step with that response rather than with the static fallback.
+ * POST-UTME only), while `/api/questions?get=exam` currently returns six
+ * boards — the same six the practice picker works from. Keep this list in step
+ * with that response rather than with the static fallback.
+ *
+ * GCE and NECO are listed even though the provider refuses their questions
+ * (HTTP 403, nothing published yet): `/practice/<board>` still lists their
+ * years and subjects, the picker labels them "Coming soon", and the CBT screen
+ * says the set is not available yet. Dropping them here would hide two exam
+ * bodies students are actively looking for; linking them costs nothing because
+ * every destination now explains itself.
  */
 
 type IconComponent = (props: { className?: string }) => ReactElement;
@@ -65,7 +72,7 @@ const SUPPORT_LINKS = [
  * The boards the provider serves, in the order students meet them. Exported
  * only so the value is greppable from here — the footer is the sole consumer.
  */
-const BOARDS = ["JAMB", "WAEC", "POSTUTME", "GCE", "GST"] as const;
+const BOARDS = ["JAMB", "WAEC", "NECO", "POSTUTME", "GCE", "GST"] as const;
 
 /**
  * Social pills.

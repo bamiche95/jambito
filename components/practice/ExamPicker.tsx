@@ -84,14 +84,17 @@ const FALLBACK_ACCENT: BoardAccent = {
 };
 
 /**
- * The provider returns board names in assorted shapes ("jamb", "POST UTME",
- * "post-utme"), so the key is normalised to letters and digits before lookup.
+ * Normalises a provider board name to a comparison key: the provider returns
+ * "jamb", "POST UTME" and "post-utme" for the same board.
  */
-function accentFor(exam: string): BoardAccent {
-  const key = String(exam ?? "")
+function boardKey(exam: string): string {
+  return String(exam ?? "")
     .replace(/[^a-z0-9]/gi, "")
     .toUpperCase();
-  return BOARD_ACCENTS[key] ?? FALLBACK_ACCENT;
+}
+
+function accentFor(exam: string): BoardAccent {
+  return BOARD_ACCENTS[boardKey(exam)] ?? FALLBACK_ACCENT;
 }
 
 /** The maths-mark tile used for POST-UTME. */
@@ -119,6 +122,14 @@ function MathGlyphs() {
 export default function ExamPicker() {
   const [exams, setExams] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  /**
+   * Boards that actually have questions stored, keyed by `boardKey`.
+   *
+   * `null` means "not known" (the fetch failed or nothing is seeded yet), and
+   * every board keeps its normal link: a coverage problem must never turn the
+   * whole picker into a wall of "coming soon".
+   */
+  const [ready, setReady] = useState<Set<string> | null>(null);
 
   /* Cards and skeletons share this, so the loading state never reflows the page
      when the real boards arrive. The grid is fixed (columns never exceed the
@@ -142,6 +153,36 @@ export default function ExamPicker() {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+
+    /*
+     * Which boards have questions stored. The provider lists GCE and NECO but
+     * refuses their questions (403, no content yet), so a plain list of exam
+     * names offers links that can only fail. Board names that are missing from
+     * a non-empty coverage list render as "coming soon" instead.
+     */
+    fetch("/api/questions?get=coverage")
+      .then((res) => res.json())
+      .then((json) => {
+        if (cancelled) return;
+        const rows: Array<{ exam?: string; sets?: number }> = Array.isArray(
+          json?.data
+        )
+          ? json.data
+          : [];
+        setReady(
+          rows.length
+            ? new Set(
+                rows
+                  .filter((row) => Number(row?.sets) > 0 && row?.exam)
+                  .map((row) => boardKey(String(row.exam)))
+              )
+            : null
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setReady(null);
+      });
+
     return () => {
       cancelled = true;
     };
@@ -165,6 +206,50 @@ export default function ExamPicker() {
       {exams.map((exam) => {
         const accent = accentFor(exam);
         const AccentIcon = accent.icon;
+        const isReady = ready ? ready.has(boardKey(exam)) : true;
+
+        const header = (
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+            <span
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${accent.tile}`}
+            >
+              {accent.glyphGrid ? (
+                <MathGlyphs />
+              ) : (
+                <AccentIcon className="h-6 w-6" aria-hidden />
+              )}
+            </span>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                {examLabel(exam)}
+              </h3>
+              <p className="text-xs leading-4 text-slate-500">
+                Past questions &amp; answers
+              </p>
+            </div>
+          </div>
+        );
+
+        if (!isReady) {
+          /*
+           * No questions stored for this board yet. Rendered as a card, not a
+           * link: offering "Choose year" here sends the learner through a year
+           * list to a provider error. It is a plain div rather than a disabled
+           * link so screen readers do not announce a destination that does not
+           * exist.
+           */
+          return (
+            <div
+              key={exam}
+              className={`relative flex min-h-36 flex-col justify-between rounded-2xl border-2 border-dashed bg-slate-50 p-4 sm:p-5 ${accent.border}`}
+            >
+              {header}
+              <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-slate-400 sm:mt-6">
+                Coming soon
+              </span>
+            </div>
+          );
+        }
 
         return (
           <Link
@@ -172,25 +257,7 @@ export default function ExamPicker() {
             href={`/practice/${examNameToSlug(exam)}`}
             className={`group relative flex min-h-36 flex-col justify-between rounded-2xl border-2 bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] sm:p-5 ${accent.border}`}
           >
-            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-              <span
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${accent.tile}`}
-              >
-                {accent.glyphGrid ? (
-                  <MathGlyphs />
-                ) : (
-                  <AccentIcon className="h-6 w-6" aria-hidden />
-                )}
-              </span>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 sm:text-base">
-                  {examLabel(exam)}
-                </h3>
-                <p className="text-xs leading-4 text-slate-500">
-                  Past questions &amp; answers
-                </p>
-              </div>
-            </div>
+            {header}
             <span
               className={`mt-4 inline-flex items-center gap-1 text-sm font-semibold sm:mt-6 ${accent.cta}`}
             >

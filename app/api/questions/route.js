@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  getCoverage,
   getExams,
   getYears,
   getSubjects,
@@ -65,6 +66,14 @@ export async function GET(request) {
       }
       const { data, source } = await getSubjects(exam, year);
       return NextResponse.json({ success: true, exam, year, data, source });
+    }
+
+    // Which boards have questions stored, and how many. Public on purpose: it
+    // is counts only (no question content), and it is what lets a picker label
+    // an unpublished board instead of sending the learner into a dead end.
+    if (action === "coverage") {
+      const data = await getCoverage();
+      return NextResponse.json({ success: true, data, source: "cache" });
     }
 
     return NextResponse.json(
@@ -145,6 +154,33 @@ export async function POST(request) {
     );
   } catch (error) {
     console.error("POST /api/questions error:", error);
+
+    // A board the provider will not serve is "not available yet", not an
+    // outage: 503 with a code the client can act on, so a learner sees "this
+    // board is coming soon" instead of a failed exercise. GCE and NECO answer
+    // 403 today and the provider has confirmed they carry no content yet.
+    if (error?.code === "not_subscribed") {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "provider_unavailable",
+          message: "This board's questions are not available yet.",
+        },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    if (error?.code === "rate_limited") {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "provider_rate_limited",
+          message: "The question service is busy. Try again in a minute.",
+        },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     return NextResponse.json(
       { success: false, message: "Failed to fetch questions from provider" },
       { status: 502 }

@@ -82,6 +82,11 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
   const [accountNotice, setAccountNotice] = useState<AccountStatus | null>(null);
   // Non-blocking notice shown when the quota couldn't be verified.
   const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
+  // The provider has no content for this set, or is throttling us. The API
+  // answers 503 with `provider_unavailable` / `provider_rate_limited` for those
+  // two cases, and they are "come back later", not "your selection is broken":
+  // keeping them apart from `error` is what lets a cached set stay on screen.
+  const [providerNotice, setProviderNotice] = useState<string | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   // Bumped after subscribing so the full set is fetched again.
@@ -133,10 +138,24 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
     const accountUid = user.uid;
 
     /**
-     * Fetches the set from the API. Returns true when questions are on screen
-     * (fresh set or locked teaser) and false when there is nothing to show.
+     * Fetches the set from the API.
+     *
+     * The outcome is classified rather than a bare boolean, because the caller
+     * has to know whether an explanation is already on screen: a 401, a locked
+     * account and a 503 all show their own message, and the old boolean made
+     * `load()` overwrite all three with "You're offline".
+     *
+     *   { ok: true }                                questions are on screen
+     *   { ok: false, reason: "offline" }            network failed, nothing shown
+     *   { ok: false, reason: "handled" }            its message is already set
+     *   { ok: false, reason: "provider", message } a 503 the caller must decide on
      */
-    async function fetchFresh() {
+    async function fetchFresh(): Promise<
+      | { ok: true }
+      | { ok: false; reason: "offline" }
+      | { ok: false; reason: "handled" }
+      | { ok: false; reason: "provider"; message: string }
+    > {
       try {
         const token = await getIdToken();
         const res = await fetch("/api/questions", {
@@ -169,7 +188,7 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
           // A full set cached before the trial ran out must not be replayable.
           await deleteCachedQuestions(storageKey);
           refreshStatus();
-          return true;
+          return { ok: true };
         }
 
         if (res.status === 401) {
@@ -177,7 +196,7 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
             setQuestions([]);
             setError("Your session expired. Please sign in again to continue.");
           }
-          return false;
+          return { ok: false, reason: "handled" };
         }
 
         // Blocked / deactivated / deleted account: the server refuses all
@@ -193,7 +212,28 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
           }
           await clearAllCachedQuestions();
           refreshStatus();
-          return false;
+          return { ok: false, reason: "handled" };
+        }
+
+        // The provider has nothing for this board yet (GCE and NECO answer 403
+        // upstream) or is throttling us. Both arrive as 503 with a code because
+        // neither is an outage. Nothing is cleared here: whether the message
+        // replaces screen content is the caller's decision, since a cached set
+        // is still worth showing.
+        if (
+          res.status === 503 &&
+          (json?.code === "provider_unavailable" ||
+            json?.code === "provider_rate_limited")
+        ) {
+          return {
+            ok: false,
+            reason: "provider",
+            message:
+              json?.message ||
+              (json.code === "provider_unavailable"
+                ? "This board's questions are not available yet."
+                : "The question service is busy. Try again in a minute."),
+          };
         }
 
         if (json?.success && json.data?.questions?.length) {
@@ -207,7 +247,7 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
             setTeaserOnly(false);
             setOffline(false);
           }
-          return true;
+          return { ok: true };
         }
 
         if (!cancelled) {
@@ -218,10 +258,10 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
                 : `Couldn't load questions (error ${res.status}).`)
           );
         }
-        return false;
+        return { ok: false, reason: "handled" };
       } catch {
         // Network failure — the caller decides whether the cache may stand in.
-        return false;
+        return { ok: false, reason: "offline" };
       }
     }
 
@@ -229,6 +269,7 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
       setLoading(true);
       setError(null);
       setTeaserOnly(false);
+      setProviderNotice(null);
 
       // The account is locked (status confirmed by /api/trial). Don't even look
       // at the cache: it holds full sets that are no longer allowed.
@@ -253,15 +294,29 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
           setLoading(false);
         }
         const fresh = await fetchFresh();
-        if (fresh && !cancelled) setOffline(false);
+        if (cancelled) return;
+        if (fresh.ok) {
+          setOffline(false);
+        } else if (fresh.reason === "provider") {
+          // The saved set is still valid; the provider problem is a banner, not
+          // a reason to throw the questions away.
+          setProviderNotice(fresh.message);
+        }
         return;
       }
 
       const fresh = await fetchFresh();
-      if (!fresh && !cancelled && !isEntitlementLocked(lastKnown)) {
-        setError(
-          "You're offline and no cached questions are available for this subject."
-        );
+      if (!cancelled && !isEntitlementLocked(lastKnown)) {
+        if (fresh.ok === false && fresh.reason === "offline") {
+          setError(
+            "You're offline and no cached questions are available for this subject."
+          );
+        } else if (fresh.ok === false && fresh.reason === "provider") {
+          // Nothing to show: the reason becomes the whole screen, labelled with
+          // what actually happened rather than "offline".
+          setError(fresh.message);
+          setProviderNotice(null);
+        }
       }
       if (!cancelled) setLoading(false);
     }
@@ -460,6 +515,14 @@ export default function CbtRunner({ exam, subject, year }: CbtRunnerProps) {
               <div className="flex items-center gap-2 text-sm bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 px-4 py-2 rounded-lg">
                 <AlertTriangle className="w-4 h-4" />
                 {quotaWarning}
+              </div>
+            </div>
+          )}
+          {providerNotice && (
+            <div className="max-w-4xl mx-auto px-4 mb-4">
+              <div className="flex items-center gap-2 text-sm bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 px-4 py-2 rounded-lg">
+                <AlertTriangle className="w-4 h-4" />
+                {providerNotice}
               </div>
             </div>
           )}
